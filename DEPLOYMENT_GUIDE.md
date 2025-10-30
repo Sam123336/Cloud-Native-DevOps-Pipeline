@@ -168,20 +168,44 @@ terraform apply
 aws eks update-kubeconfig --region us-east-1 --name supportbro-eks-cluster
 ```
 
-### Step 4: Deploy Application
+### Step 4: Configure Secrets (IMPORTANT! 🔐)
+
+⚠️ **Never commit actual secrets to Git!** We use a secure `.env.secrets` file.
 
 ```bash
-# Update secrets in kubernetes manifests
-vi infrastructure/kubernetes/02-secrets.yaml
+# Step 1: Create your secrets file
+cd infrastructure/kubernetes
+cp .env.secrets.example .env.secrets
 
-# Deploy
+# Step 2: Edit with your actual credentials
+vi .env.secrets
+# Fill in:
+# - MONGODB_URI (MongoDB Atlas connection string)
+# - JWT_SECRET (generate with: openssl rand -base64 32)
+# - GROQ_API_KEY (from https://console.groq.com/)
+# - TAVILY_API_KEY (from https://tavily.com/)
+# - DOCKER_USERNAME (GitLab username)
+# - DOCKER_PASSWORD (GitLab access token)
+# - DOCKER_EMAIL (your email)
+
+# Step 3: Create Kubernetes secrets
+./create-secrets.sh
+```
+
+✅ The `.env.secrets` file is in `.gitignore` and will **never** be pushed to GitHub!
+
+### Step 5: Deploy Application
+
+```bash
+# Deploy all Kubernetes manifests
 kubectl apply -f infrastructure/kubernetes/
 
 # Check status
 kubectl get pods -n supportbro
+kubectl get svc -n supportbro
 ```
 
-### Step 5: Setup GitLab CI/CD
+### Step 6: Setup GitLab CI/CD
 
 ```bash
 # In GitLab project settings, add variables:
@@ -196,7 +220,7 @@ git remote add gitlab https://gitlab.com/your-username/supportbro.git
 git push gitlab main
 ```
 
-### Step 6: Install ArgoCD
+### Step 7: Install ArgoCD
 
 ```bash
 # Install ArgoCD
