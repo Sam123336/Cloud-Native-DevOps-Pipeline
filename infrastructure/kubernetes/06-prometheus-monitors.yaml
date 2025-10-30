@@ -1,0 +1,51 @@
+# Prometheus ServiceMonitor for Backend
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: backend-metrics
+  namespace: supportbro
+  labels:
+    app: backend
+    tier: api
+spec:
+  selector:
+    matchLabels:
+      app: backend
+      tier: api
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 30s
+---
+# Prometheus ServiceMonitor for Frontend
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: frontend-metrics
+  namespace: supportbro
+  labels:
+    app: frontend
+    tier: web
+spec:
+  selector:
+    matchLabels:
+      app: frontend
+      tier: web
+  endpoints:
+  - port: http
+    path: /metrics
+    interval: 30s
+---
+# Pod Monitor
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: supportbro-pods
+  namespace: supportbro
+spec:
+  selector:
+    matchLabels:
+      app: backend
+  podMetricsEndpoints:
+  - port: http
+    path: /metrics

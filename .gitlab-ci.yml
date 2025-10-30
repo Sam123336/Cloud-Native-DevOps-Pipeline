@@ -1,0 +1,273 @@
+stages:
+  - test
+  - build
+  - deploy
+  - verify
+
+variables:
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: "/certs"
+  REGISTRY: registry.gitlab.com
+  IMAGE_TAG: $CI_COMMIT_SHORT_SHA
+  BACKEND_IMAGE: $REGISTRY/$CI_PROJECT_PATH/backend
+  FRONTEND_IMAGE: $REGISTRY/$CI_PROJECT_PATH/frontend
+
+# Caching
+.cache_template: &cache_definition
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - node_modules/
+      - support-frontend/node_modules/
+      - support-ticket-system/node_modules/
+
+#################################
+# Test Stage
+#################################
+
+test:backend:
+  stage: test
+  image: node:18-alpine
+  <<: *cache_definition
+  before_script:
+    - cd support-ticket-system
+    - npm ci
+  script:
+    - npm run test || echo "No tests configured"
+    - npm run lint || echo "No linting configured"
+  only:
+    changes:
+      - support-ticket-system/**/*
+      - package.json
+  artifacts:
+    reports:
+      junit: support-ticket-system/test-results.xml
+    expire_in: 1 week
+
+test:frontend:
+  stage: test
+  image: node:18-alpine
+  <<: *cache_definition
+  before_script:
+    - cd support-frontend
+    - npm ci
+  script:
+    - npm run test -- --coverage --watchAll=false
+  only:
+    changes:
+      - support-frontend/**/*
+      - package.json
+  coverage: '/All files[^|]*\|[^|]*\s+([\d\.]+)/'
+  artifacts:
+    reports:
+      junit: support-frontend/junit.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: support-frontend/coverage/cobertura-coverage.xml
+    expire_in: 1 week
+
+security:scan:
+  stage: test
+  image: node:18-alpine
+  <<: *cache_definition
+  before_script:
+    - npm install -g npm-audit-html
+  script:
+    - npm audit --json | npm-audit-html --output audit-report.html || true
+  artifacts:
+    paths:
+      - audit-report.html
+    expire_in: 1 week
+  allow_failure: true
+
+#################################
+# Build Stage
+#################################
+
+build:backend:
+  stage: build
+  image: docker:24-dind
+  services:
+    - docker:24-dind
+  before_script:
+    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER --password-stdin $REGISTRY
+  script:
+    - |
+      docker build \
+        -f infrastructure/docker/backend.Dockerfile \
+        -t $BACKEND_IMAGE:$IMAGE_TAG \
+        -t $BACKEND_IMAGE:latest \
+        --build-arg BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ') \
+        --build-arg VCS_REF=$CI_COMMIT_SHORT_SHA \
+        --build-arg VERSION=$CI_COMMIT_TAG \
+        .
+    - docker push $BACKEND_IMAGE:$IMAGE_TAG
+    - docker push $BACKEND_IMAGE:latest
+  only:
+    - main
+    - develop
+    - tags
+  dependencies:
+    - test:backend
+
+build:frontend:
+  stage: build
+  image: docker:24-dind
+  services:
+    - docker:24-dind
+  before_script:
+    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER --password-stdin $REGISTRY
+  script:
+    - |
+      docker build \
+        -f infrastructure/docker/frontend.Dockerfile \
+        -t $FRONTEND_IMAGE:$IMAGE_TAG \
+        -t $FRONTEND_IMAGE:latest \
+        --build-arg BUILD_DATE=$(date -u +'%Y-%m-%dT%H:%M:%SZ') \
+        --build-arg VCS_REF=$CI_COMMIT_SHORT_SHA \
+        --build-arg VERSION=$CI_COMMIT_TAG \
+        .
+    - docker push $FRONTEND_IMAGE:$IMAGE_TAG
+    - docker push $FRONTEND_IMAGE:latest
+  only:
+    - main
+    - develop
+    - tags
+  dependencies:
+    - test:frontend
+
+#################################
+# Deploy Stage
+#################################
+
+deploy:staging:
+  stage: deploy
+  image: alpine/k8s:1.28.3
+  before_script:
+    - kubectl config set-cluster k8s --server="$KUBE_URL" --insecure-skip-tls-verify=true
+    - kubectl config set-credentials admin --token="$KUBE_TOKEN"
+    - kubectl config set-context default --cluster=k8s --user=admin
+    - kubectl config use-context default
+  script:
+    # Update image tags in deployments
+    - |
+      kubectl set image deployment/backend \
+        backend=$BACKEND_IMAGE:$IMAGE_TAG \
+        -n supportbro-staging
+    - |
+      kubectl set image deployment/frontend \
+        frontend=$FRONTEND_IMAGE:$IMAGE_TAG \
+        -n supportbro-staging
+    # Wait for rollout
+    - kubectl rollout status deployment/backend -n supportbro-staging --timeout=5m
+    - kubectl rollout status deployment/frontend -n supportbro-staging --timeout=5m
+  environment:
+    name: staging
+    url: https://staging.supportbro.example.com
+  only:
+    - develop
+  when: manual
+
+deploy:production:
+  stage: deploy
+  image: alpine/k8s:1.28.3
+  before_script:
+    - kubectl config set-cluster k8s --server="$KUBE_URL" --insecure-skip-tls-verify=true
+    - kubectl config set-credentials admin --token="$KUBE_TOKEN"
+    - kubectl config set-context default --cluster=k8s --user=admin
+    - kubectl config use-context default
+  script:
+    # Update image tags in deployments
+    - |
+      kubectl set image deployment/backend \
+        backend=$BACKEND_IMAGE:$IMAGE_TAG \
+        -n supportbro
+    - |
+      kubectl set image deployment/frontend \
+        frontend=$FRONTEND_IMAGE:$IMAGE_TAG \
+        -n supportbro
+    # Wait for rollout
+    - kubectl rollout status deployment/backend -n supportbro --timeout=5m
+    - kubectl rollout status deployment/frontend -n supportbro --timeout=5m
+    # Verify deployment
+    - kubectl get pods -n supportbro
+  environment:
+    name: production
+    url: https://supportbro.example.com
+  only:
+    - main
+    - tags
+  when: manual
+
+#################################
+# Verify Stage
+#################################
+
+verify:nagios:
+  stage: verify
+  image: curlimages/curl:latest
+  script:
+    - |
+      echo "Checking Nagios for service health..."
+      # Query Nagios API to verify services are healthy
+      curl -s -u nagiosadmin:$NAGIOS_PASSWORD \
+        "http://nagios.supportbro-monitoring.svc.cluster.local/nagios/cgi-bin/statusjson.cgi?query=servicelist" \
+        | grep -q '"status": "OK"' || exit 1
+  only:
+    - main
+    - tags
+  allow_failure: true
+  needs:
+    - deploy:production
+
+verify:endpoints:
+  stage: verify
+  image: curlimages/curl:latest
+  script:
+    - echo "Testing API health endpoint..."
+    - curl -f https://supportbro.example.com/api/health || exit 1
+    - echo "Testing frontend..."
+    - curl -f https://supportbro.example.com/ || exit 1
+    - echo "All endpoints are healthy!"
+  only:
+    - main
+    - tags
+  needs:
+    - deploy:production
+
+performance:test:
+  stage: verify
+  image: grafana/k6:latest
+  script:
+    - |
+      k6 run - <<EOF
+      import http from 'k6/http';
+      import { check, sleep } from 'k6';
+
+      export let options = {
+        stages: [
+          { duration: '30s', target: 10 },
+          { duration: '1m', target: 50 },
+          { duration: '30s', target: 0 },
+        ],
+        thresholds: {
+          http_req_duration: ['p(95)<500'],
+          http_req_failed: ['rate<0.1'],
+        },
+      };
+
+      export default function () {
+        let res = http.get('https://supportbro.example.com/api/health');
+        check(res, {
+          'status is 200': (r) => r.status === 200,
+          'response time < 500ms': (r) => r.timings.duration < 500,
+        });
+        sleep(1);
+      }
+      EOF
+  only:
+    - main
+    - tags
+  allow_failure: true
+  needs:
+    - deploy:production

@@ -1,0 +1,25 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: supportbro
+  labels:
+    name: supportbro
+    app.kubernetes.io/name: supportbro
+    app.kubernetes.io/part-of: supportbro-platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: supportbro-monitoring
+  labels:
+    name: supportbro-monitoring
+    app.kubernetes.io/name: monitoring
+    app.kubernetes.io/part-of: supportbro-platform
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: argocd
+  labels:
+    name: argocd
+    app.kubernetes.io/name: argocd

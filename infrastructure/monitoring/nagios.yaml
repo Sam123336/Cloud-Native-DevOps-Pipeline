@@ -1,0 +1,328 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nagios-config
+  namespace: supportbro-monitoring
+data:
+  nagios.cfg: |
+    log_file=/var/log/nagios/nagios.log
+    cfg_dir=/etc/nagios/conf.d
+    object_cache_file=/var/cache/nagios/objects.cache
+    precached_object_file=/var/cache/nagios/objects.precache
+    resource_file=/etc/nagios/resource.cfg
+    status_file=/var/cache/nagios/status.dat
+    status_update_interval=10
+    nagios_user=nagios
+    nagios_group=nagios
+    check_external_commands=1
+    command_check_interval=1s
+    command_file=/var/run/nagios/nagios.cmd
+    external_command_buffer_slots=4096
+    lock_file=/var/run/nagios/nagios.lock
+    temp_file=/var/cache/nagios/nagios.tmp
+    temp_path=/tmp
+    event_broker_options=-1
+    log_rotation_method=d
+    log_archive_path=/var/log/nagios/archives
+    use_syslog=1
+    log_notifications=1
+    log_service_retries=1
+    log_host_retries=1
+    log_event_handlers=1
+    log_initial_states=0
+    log_external_commands=1
+    log_passive_checks=1
+    service_inter_check_delay_method=s
+    max_service_check_spread=30
+    service_interleave_factor=s
+    host_inter_check_delay_method=s
+    max_host_check_spread=30
+    max_concurrent_checks=0
+    check_result_reaper_frequency=10
+    max_check_result_reaper_time=30
+    check_result_path=/var/cache/nagios/checkresults
+    max_check_result_file_age=3600
+    cached_host_check_horizon=15
+    cached_service_check_horizon=15
+    enable_predictive_host_dependency_checks=1
+    enable_predictive_service_dependency_checks=1
+    soft_state_dependencies=0
+    auto_reschedule_checks=0
+    auto_rescheduling_interval=30
+    auto_rescheduling_window=180
+    sleep_time=0.25
+    service_check_timeout=60
+    host_check_timeout=30
+    event_handler_timeout=30
+    notification_timeout=30
+    ocsp_timeout=5
+    perfdata_timeout=5
+    retain_state_information=1
+    state_retention_file=/var/cache/nagios/retention.dat
+    retention_update_interval=60
+    use_retained_program_state=1
+    use_retained_scheduling_info=1
+    retained_host_attribute_mask=0
+    retained_service_attribute_mask=0
+    retained_process_host_attribute_mask=0
+    retained_process_service_attribute_mask=0
+    retained_contact_host_attribute_mask=0
+    retained_contact_service_attribute_mask=0
+    interval_length=60
+    use_aggressive_host_checking=0
+    execute_service_checks=1
+    accept_passive_service_checks=1
+    execute_host_checks=1
+    accept_passive_host_checks=1
+    enable_notifications=1
+    enable_event_handlers=1
+    process_performance_data=0
+    obsess_over_services=0
+    obsess_over_hosts=0
+    translate_passive_host_checks=0
+    passive_host_checks_are_soft=0
+    check_for_orphaned_services=1
+    check_for_orphaned_hosts=1
+    check_service_freshness=1
+    service_freshness_check_interval=60
+    check_host_freshness=0
+    host_freshness_check_interval=60
+    additional_freshness_latency=15
+    enable_flap_detection=1
+    low_service_flap_threshold=5.0
+    high_service_flap_threshold=20.0
+    low_host_flap_threshold=5.0
+    high_host_flap_threshold=20.0
+    date_format=us
+    illegal_object_name_chars=`~!$%^&*|'"<>?,()=
+    illegal_macro_output_chars=`~$&|'"<>
+    use_regexp_matching=0
+    use_true_regexp_matching=0
+    admin_email=admin@supportbro.com
+    admin_pager=page_admin@supportbro.com
+    daemon_dumps_core=0
+    use_large_installation_tweaks=0
+    enable_environment_macros=1
+    debug_level=0
+    debug_verbosity=1
+    debug_file=/var/log/nagios/nagios.debug
+    max_debug_file_size=1000000
+
+  services.cfg: |
+    define service {
+        use                     generic-service
+        host_name               backend-pods
+        service_description     Backend API Health
+        check_command           check_http!-H backend.supportbro.svc.cluster.local -p 80 -u /api/health
+        check_interval          5
+        retry_interval          1
+        max_check_attempts      3
+        notification_interval   30
+    }
+
+    define service {
+        use                     generic-service
+        host_name               frontend-pods
+        service_description     Frontend Health
+        check_command           check_http!-H frontend.supportbro.svc.cluster.local -p 80 -u /
+        check_interval          5
+        retry_interval          1
+        max_check_attempts      3
+        notification_interval   30
+    }
+
+    define service {
+        use                     generic-service
+        host_name               backend-pods
+        service_description     API Response Time
+        check_command           check_http!-H backend.supportbro.svc.cluster.local -p 80 -u /api/health -w 1000 -c 3000
+        check_interval          2
+        retry_interval          1
+        max_check_attempts      3
+        notification_interval   15
+    }
+
+  hosts.cfg: |
+    define host {
+        use                     linux-server
+        host_name               backend-pods
+        alias                   Backend Service
+        address                 backend.supportbro.svc.cluster.local
+        check_command           check-host-alive
+        max_check_attempts      3
+        check_interval          5
+        retry_interval          1
+        notification_interval   30
+    }
+
+    define host {
+        use                     linux-server
+        host_name               frontend-pods
+        alias                   Frontend Service
+        address                 frontend.supportbro.svc.cluster.local
+        check_command           check-host-alive
+        max_check_attempts      3
+        check_interval          5
+        retry_interval          1
+        notification_interval   30
+    }
+
+  commands.cfg: |
+    define command {
+        command_name    check_http
+        command_line    /usr/lib/nagios/plugins/check_http $ARG1$
+    }
+
+    define command {
+        command_name    check-host-alive
+        command_line    /usr/lib/nagios/plugins/check_ping -H $HOSTADDRESS$ -w 3000.0,80% -c 5000.0,100% -p 5
+    }
+
+  contacts.cfg: |
+    define contact {
+        contact_name                    nagiosadmin
+        use                             generic-contact
+        alias                           Nagios Admin
+        email                           admin@supportbro.com
+    }
+
+    define contactgroup {
+        contactgroup_name               admins
+        alias                           Nagios Administrators
+        members                         nagiosadmin
+    }
+
+  templates.cfg: |
+    define host {
+        name                            linux-server
+        use                             generic-host
+        check_period                    24x7
+        check_interval                  5
+        retry_interval                  1
+        max_check_attempts              10
+        check_command                   check-host-alive
+        notification_period             24x7
+        notification_interval           30
+        notification_options            d,u,r
+        contact_groups                  admins
+        register                        0
+    }
+
+    define service {
+        name                            generic-service
+        active_checks_enabled           1
+        passive_checks_enabled          1
+        parallelize_check               1
+        obsess_over_service             1
+        check_freshness                 0
+        notifications_enabled           1
+        event_handler_enabled           1
+        flap_detection_enabled          1
+        process_perf_data               1
+        retain_status_information       1
+        retain_nonstatus_information    1
+        is_volatile                     0
+        check_period                    24x7
+        max_check_attempts              3
+        check_interval                  10
+        retry_interval                  2
+        contact_groups                  admins
+        notification_options            w,u,c,r
+        notification_interval           60
+        notification_period             24x7
+        register                        0
+    }
+
+    define host {
+        name                            generic-host
+        notifications_enabled           1
+        event_handler_enabled           1
+        flap_detection_enabled          1
+        process_perf_data               1
+        retain_status_information       1
+        retain_nonstatus_information    1
+        notification_period             24x7
+        register                        0
+    }
+
+    define contact {
+        name                            generic-contact
+        service_notification_period     24x7
+        host_notification_period        24x7
+        service_notification_options    w,u,c,r,f,s
+        host_notification_options       d,u,r,f,s
+        service_notification_commands   notify-service-by-email
+        host_notification_commands      notify-host-by-email
+        register                        0
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nagios
+  namespace: supportbro-monitoring
+  labels:
+    app: nagios
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nagios
+  template:
+    metadata:
+      labels:
+        app: nagios
+    spec:
+      containers:
+      - name: nagios
+        image: jasonrivers/nagios:latest
+        ports:
+        - containerPort: 80
+          name: http
+        volumeMounts:
+        - name: nagios-config
+          mountPath: /opt/nagios/etc/nagios.cfg
+          subPath: nagios.cfg
+        - name: nagios-config
+          mountPath: /opt/nagios/etc/objects/services.cfg
+          subPath: services.cfg
+        - name: nagios-config
+          mountPath: /opt/nagios/etc/objects/hosts.cfg
+          subPath: hosts.cfg
+        - name: nagios-config
+          mountPath: /opt/nagios/etc/objects/commands.cfg
+          subPath: commands.cfg
+        - name: nagios-config
+          mountPath: /opt/nagios/etc/objects/contacts.cfg
+          subPath: contacts.cfg
+        - name: nagios-config
+          mountPath: /opt/nagios/etc/objects/templates.cfg
+          subPath: templates.cfg
+        resources:
+          requests:
+            cpu: 200m
+            memory: 512Mi
+          limits:
+            cpu: 500m
+            memory: 1Gi
+      volumes:
+      - name: nagios-config
+        configMap:
+          name: nagios-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nagios
+  namespace: supportbro-monitoring
+  labels:
+    app: nagios
+spec:
+  type: ClusterIP
+  selector:
+    app: nagios
+  ports:
+  - port: 80
+    targetPort: 80
+    protocol: TCP
+    name: http

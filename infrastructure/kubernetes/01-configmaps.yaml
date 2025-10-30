@@ -1,0 +1,19 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+  namespace: supportbro
+data:
+  PORT: "5000"
+  NODE_ENV: "production"
+  CORS_ORIGINS: "http://supportbro.example.com,https://supportbro.example.com"
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: frontend-config
+  namespace: supportbro
+data:
+  REACT_APP_API_URL: "https://supportbro.example.com/api"
+  REACT_APP_SOCKET_URL: "https://supportbro.example.com"
+  NODE_ENV: "production"

@@ -1,0 +1,45 @@
+# AWS Region
+aws_region = "us-east-1"
+
+# Environment
+environment = "production"
+
+# EKS Cluster
+cluster_name    = "supportbro-eks-cluster"
+cluster_version = "1.28"
+
+# VPC Configuration
+vpc_cidr           = "10.0.0.0/16"
+availability_zones = ["us-east-1a", "us-east-1b", "us-east-1c"]
+
+# Node Group Configuration
+node_group_desired_size = 3
+node_group_min_size     = 2
+node_group_max_size     = 10
+node_instance_types     = ["t3.medium", "t3.large"]
+
+# Database Configuration
+db_instance_class = "db.t3.medium"
+db_name           = "supportbro"
+db_username       = "admin"
+# db_password - Set via environment variable: TF_VAR_db_password
+
+# MongoDB Atlas
+# mongodb_atlas_connection - Set via environment variable: TF_VAR_mongodb_atlas_connection
+
+# Domain
+domain_name = "supportbro.example.com"
+
+# Features
+enable_monitoring = true
+enable_argocd     = true
+
+# GitLab Token (for ArgoCD)
+# gitlab_token - Set via environment variable: TF_VAR_gitlab_token
+
+# Additional Tags
+tags = {
+  Owner       = "DevOps Team"
+  CostCenter  = "Engineering"
+  Compliance  = "GDPR"
+}
