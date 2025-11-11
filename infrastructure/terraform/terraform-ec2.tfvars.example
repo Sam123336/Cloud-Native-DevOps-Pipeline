@@ -1,0 +1,36 @@
+# EC2 Deployment Configuration
+# Copy this file to terraform.tfvars and fill in your actual values
+
+# Project Configuration
+project_name = "supportbro"
+aws_region   = "us-east-1"
+environment  = "production"
+
+# VPC Configuration
+vpc_cidr = "10.0.0.0/16"
+
+# SSH Key Configuration
+# Make sure to create the public key from your test.pem:
+# ssh-keygen -y -f ~/.ssh/test.pem > ~/.ssh/test.pem.pub
+ssh_public_key_path = "~/.ssh/test.pem.pub"
+
+# Instance Types
+puppet_master_instance_type = "t3.medium"  # Puppet Master & Nagios server
+web_server_instance_type    = "t3.small"   # Web servers
+
+# Database Configuration (MongoDB Atlas)
+mongodb_uri = "mongodb+srv://username:password@cluster.mongodb.net/supportbro?retryWrites=true&w=majority"
+
+# JWT Secret (generate with: openssl rand -base64 32)
+jwt_secret = "your-super-secret-jwt-key-minimum-32-characters"
+
+# API Keys
+groq_api_key   = "gsk_your_groq_api_key_here"
+tavily_api_key = "tvly_your_tavily_api_key_here"
+
+# Additional Tags
+tags = {
+  Owner       = "Your Name"
+  CostCenter  = "Engineering"
+  Terraform   = "true"
+}
